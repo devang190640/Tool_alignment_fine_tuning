@@ -1,0 +1,18 @@
+# Single-GPU config for Kaggle/Colab free tier (one T4 or P100).
+# The default ddp.yaml assumes 8 GPUs and bf16 — both wrong here:
+#   - free tier gives 1 usable GPU (Kaggle's 2nd T4 needs extra setup)
+#   - T4/P100 are pre-Ampere and do NOT support bf16, so mixed_precision: fp16
+compute_environment: LOCAL_MACHINE
+debug: false
+distributed_type: 'NO'
+downcast_bf16: 'no'
+gpu_ids: all
+machine_rank: 0
+main_training_function: main
+mixed_precision: fp16
+num_machines: 1
+num_processes: 1
+rdzv_backend: static
+same_network: true
+tpu_use_cluster: false
+use_cpu: false

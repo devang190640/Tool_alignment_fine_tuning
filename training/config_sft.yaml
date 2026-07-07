@@ -1,0 +1,76 @@
+# Model arguments
+# NOTE (Apple Silicon / no CUDA): 7B + 4-bit QLoRA is CUDA-only (bitsandbytes),
+# and 7B fp16 won't fit in 16 GB unified memory. On this M2 we use a 0.5B model
+# with plain LoRA (no 4-bit). To run the "real" 7B version on a Colab/Kaggle T4
+# later, swap this back to Qwen/Qwen2.5-7B-Instruct and set load_in_4bit: true.
+model_name_or_path: Qwen/Qwen2.5-0.5B-Instruct
+model_revision: main
+torch_dtype: bfloat16
+# flash_attention_2 needs a compatible GPU/build - sdpa is the right choice on MPS.
+attn_implementation: sdpa
+
+# LoRA arguments
+# load_in_4bit disabled: bitsandbytes 4-bit is CUDA-only, unavailable on MPS.
+load_in_4bit: false
+use_peft: true
+lora_r: 16
+lora_alpha: 16
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# Data training arguments
+# Qwen2.5-Instruct already ships its own chat template - no need to override it here.
+# Point this at ONE local jsonl file (all your examples combined) - test_split_size
+# below auto-splits it. Each line: {"messages": [...]}.  See data/sft/README.md.
+# (This mirrors upstream's own pattern of merging ultrachat's train+test splits
+# and re-splitting - the get_dataset() mixture loader only produces a single
+# concatenated pool, so a train/test split has to happen after loading, not by
+# pointing at two separate files.)
+dataset_mixture:
+  datasets:
+    - id: json
+      data_files: ../data/sft/all.jsonl
+      columns:
+        - messages
+      weight: 1.0
+  test_split_size: 0.1
+  seed: 0
+dataset_num_proc: 4
+
+# SFT trainer config
+bf16: true
+do_eval: true
+eval_strategy: epoch
+gradient_accumulation_steps: 2
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+hub_model_id: aligned-assistant-sft-qlora
+hub_strategy: every_save
+learning_rate: 2.0e-04
+log_level: info
+logging_steps: 5
+logging_strategy: steps
+lr_scheduler_type: cosine
+max_length: 1024
+max_steps: -1
+num_train_epochs: 3
+output_dir: ../checkpoints/sft-qlora
+# Smaller batch + more accumulation = fits on a single T4/A100 Colab-class GPU
+per_device_eval_batch_size: 4
+per_device_train_batch_size: 2
+push_to_hub: false
+report_to:
+- tensorboard
+save_strategy: "steps"
+save_steps: 50
+save_total_limit: 2
+seed: 42
+warmup_ratio: 0.1

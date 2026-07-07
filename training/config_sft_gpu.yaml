@@ -1,0 +1,81 @@
+# =============================================================================
+# GPU / Kaggle variant of config_sft.yaml — the "real" 7B QLoRA build.
+# Use this on a Kaggle T4 (or Colab); use config_sft.yaml for the 0.5B M2 build.
+#
+# Run (from the training/ dir, single GPU):
+#   accelerate launch --config_file accelerate_configs/ddp.yaml \
+#       train_sft.py --config config_sft_gpu.yaml
+# =============================================================================
+
+# Model arguments
+model_name_or_path: Qwen/Qwen2.5-7B-Instruct
+model_revision: main
+# IMPORTANT: Kaggle's free GPUs (T4, P100) are pre-Ampere and DO NOT support
+# bfloat16. Use float16 everywhere. torch_dtype here also becomes the 4-bit
+# compute dtype (via trl.get_quantization_config), so it must be float16 too.
+torch_dtype: float16
+# T4 (Turing) can't run FlashAttention-2 either — sdpa is the correct choice.
+attn_implementation: sdpa
+
+# LoRA / QLoRA arguments — 4-bit is back ON (bitsandbytes works on CUDA).
+load_in_4bit: true
+use_peft: true
+lora_r: 16
+lora_alpha: 16
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# Data training arguments — same local jsonl as the M2 build.
+dataset_mixture:
+  datasets:
+    - id: json
+      data_files: ../data/sft/all.jsonl
+      columns:
+        - messages
+      weight: 1.0
+  test_split_size: 0.1
+  seed: 0
+dataset_num_proc: 4
+
+# SFT trainer config
+# fp16 (NOT bf16) for T4/P100.
+bf16: false
+fp16: true
+do_eval: true
+eval_strategy: epoch
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+hub_model_id: aligned-assistant-sft-qlora
+hub_strategy: every_save
+learning_rate: 2.0e-04
+log_level: info
+logging_steps: 5
+logging_strategy: steps
+lr_scheduler_type: cosine
+max_length: 1024
+max_steps: -1
+num_train_epochs: 3
+# paged_adamw_8bit keeps optimizer state off the 16 GB VRAM budget (bitsandbytes).
+optim: paged_adamw_8bit
+# Persist the adapter to /kaggle/working so it survives the session as output.
+output_dir: /kaggle/working/checkpoints/sft-qlora
+# batch size 1 + accumulation 8 keeps a 7B 4-bit fine-tune inside a single T4.
+per_device_eval_batch_size: 1
+per_device_train_batch_size: 1
+push_to_hub: false
+report_to:
+- tensorboard
+save_strategy: "steps"
+save_steps: 50
+save_total_limit: 2
+seed: 42
+warmup_ratio: 0.1

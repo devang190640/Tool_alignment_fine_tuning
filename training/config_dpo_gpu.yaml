@@ -1,0 +1,80 @@
+# =============================================================================
+# GPU / Kaggle variant of config_dpo.yaml — DPO on top of the SFT model.
+#
+# model_name_or_path points at the MERGED SFT model (fp16), NOT the raw SFT
+# adapter dir. get_model() loads a full model via AutoModelForCausalLM, which
+# cannot load a bare LoRA adapter directory — so you must merge first:
+#   python merge_adapter.py \
+#       --base_model Qwen/Qwen2.5-7B-Instruct \
+#       --adapter /kaggle/working/checkpoints/sft-qlora \
+#       --out /kaggle/temp/sft-merged
+#
+# DPO then loads that merged model in 4-bit and trains a FRESH adapter on top.
+# With use_peft + ref_model=None (see train_dpo.py), the reference policy is the
+# merged model with the new adapter disabled == the SFT model. That is exactly
+# the correct DPO reference, and it costs no extra memory.
+#
+# Run (from training/):
+#   accelerate launch --config_file accelerate_configs/ddp.yaml \
+#       train_dpo.py --config config_dpo_gpu.yaml
+# =============================================================================
+
+# Model arguments
+model_name_or_path: /kaggle/temp/sft-merged
+torch_dtype: float16
+attn_implementation: sdpa
+
+# LoRA / QLoRA arguments
+use_peft: true
+load_in_4bit: true
+lora_r: 16
+lora_alpha: 16
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# Data training arguments — your preference pairs.
+dataset_mixture:
+  datasets:
+    - id: json
+      data_files: ../data/dpo/all.jsonl
+      weight: 1.0
+  test_split_size: 0.1
+  seed: 0
+dataset_num_proc: 4
+
+# DPOTrainer arguments
+bf16: false
+fp16: true
+beta: 0.1
+do_eval: true
+eval_strategy: steps
+eval_steps: 100
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+hub_model_id: aligned-assistant-dpo-qlora
+learning_rate: 5.0e-6
+log_level: info
+logging_steps: 10
+lr_scheduler_type: cosine
+max_length: 1024
+max_prompt_length: 512
+num_train_epochs: 2
+optim: paged_adamw_8bit
+output_dir: /kaggle/working/checkpoints/dpo-qlora
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+push_to_hub: false
+save_strategy: "steps"
+save_steps: 50
+save_total_limit: 2
+seed: 42
+warmup_ratio: 0.1

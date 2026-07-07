@@ -1,0 +1,16 @@
+# Core training stack — versions PINNED to a compatible combo (verified via the
+# local SFT→merge→DPO smoke test). trl 0.21's DPOTrainer imports a symbol that
+# transformers >=4.56 removed, and datasets 4.x changed loader behavior — so pin
+# transformers/datasets below their breaking releases. Bump together, not singly.
+torch>=2.3
+transformers>=4.51,<4.56
+trl>=0.19,<0.22
+peft>=0.13
+accelerate>=0.34
+datasets>=3.2,<4
+tensorboard
+# --- CUDA-only extras (uncomment on a GPU box for the 7B + 4-bit QLoRA build) ---
+# bitsandbytes>=0.43   # 4-bit quantization; not available on Apple Silicon/MPS
+# deepspeed>=0.15      # multi-GPU ZeRO; irrelevant for single-device MPS/CPU
+# --- Data generation (synthetic SFT/DPO examples via an OpenAI-compatible LLM gateway) ---
+openai>=1.30
